@@ -40,6 +40,10 @@ export interface RunOutcome {
   finished: boolean;
 }
 
+export function shouldFinishAfterLimit(run: RunState): boolean {
+  return run.status === "running" && run.progress.submitted >= run.progress.total;
+}
+
 function asRecord(value: unknown): JsonRecord {
   return value && typeof value === "object" && !Array.isArray(value)
     ? (value as JsonRecord)
@@ -387,6 +391,17 @@ export async function runSession(options: RunOptions): Promise<RunOutcome> {
       }
     }
     const finalRun = asRunState(await callTool(sessionFile, "benchmark_get_run"));
+    if (shouldFinishAfterLimit(finalRun)) {
+      const finished = await callTool(sessionFile, "benchmark_finish_run");
+      return {
+        run_id: session.run_id,
+        run_number: session.run_number,
+        status: String(finished.status ?? "scoring"),
+        handled,
+        progress: finalRun.progress,
+        finished: true,
+      };
+    }
     return {
       run_id: session.run_id,
       run_number: session.run_number,
