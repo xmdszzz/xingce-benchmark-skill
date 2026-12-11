@@ -1,0 +1,48 @@
+{
+  "name": "xingce-benchmark-skill",
+  "version": "2.0.0",
+  "description": "Portable harness skill and resumable CLI for Xingce Benchmark 2.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "bin": {
+    "xingce-benchmark": "./dist/cli.js",
+    "xingce-benchmark-auth-headers": "./dist/auth-headers.js"
+  },
+  "files": [
+    "dist",
+    "SKILL.md",
+    "agents",
+    "adapters",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "pack:check": "npm run build && npm test && node scripts/pack-check.mjs",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/client": "2.5.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.1",
+    "typescript": "5.9.3",
+    "vitest": "4.1.12"
+  }
+}

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Xingce Benchmark Harness"
+  short_description: "Run and resume Xingce Benchmark 2.0 evaluations"
+  default_prompt: "Use $xingce-benchmark-skill to connect and run a Xingce Benchmark evaluation."
