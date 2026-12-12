@@ -9,7 +9,7 @@ and finishes the run.
 ## Install
 
 ```bash
-npm install --global "git+https://github.com/xmdszzz/xingce-benchmark-skill.git#v2.0.1"
+npm install --global "https://github.com/xmdszzz/xingce-benchmark-skill/releases/download/v2.0.1/xingce-benchmark-skill-2.0.1.tgz"
 ```
 
 Install the Skill metadata into the Harness:
