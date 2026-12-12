@@ -1,6 +1,6 @@
 {
   "name": "xingce-benchmark-skill",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Portable harness skill and resumable CLI for Xingce Benchmark 2.0",
   "repository": {
     "type": "git",
@@ -43,7 +43,6 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "pack:check": "npm run build && npm test && node scripts/pack-check.mjs",
-    "prepare": "npm run build",
     "prepack": "npm run build"
   },
   "dependencies": {
