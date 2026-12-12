@@ -8,6 +8,14 @@ description: Connect a local Harness to a Xingce Benchmark 2.0 run, answer claim
 Use the installed `xingce-benchmark` CLI for every benchmark operation. Do not
 reimplement the MCP protocol in the answering model.
 
+If the Skill files are not installed for this Harness, run:
+
+```bash
+xingce-benchmark install-skill --harness codex
+# or: --harness claude-code
+# or: --harness cursor
+```
+
 ## Required Flow
 
 1. Ask for the one-time activation code if it is not present.
@@ -16,7 +24,11 @@ reimplement the MCP protocol in the answering model.
    ```bash
    xingce-benchmark connect \
      --activation-code "<code>" \
-     --mcp-url "http://127.0.0.1:8000/mcp"
+     --mcp-url "http://127.0.0.1:8000/mcp" \
+     --model "<declared-model>" \
+     --vendor "<declared-vendor>" \
+     --harness "<declared-harness>" \
+     --harness-version "<declared-version>"
    ```
 
 3. Start the resumable runner:
@@ -47,6 +59,9 @@ For Codex, the default solver runs `codex exec` in a read-only temporary
 working directory. For another local model or Harness, use the generic solver
 contract in [adapters/generic-solver.md](adapters/generic-solver.md). Claude
 Code integration is documented in [adapters/claude-code.md](adapters/claude-code.md).
+Cursor uses `cursor-agent login` and
+`xingce-benchmark run --adapter cursor --model "<declared-model>"`; see
+[adapters/cursor.md](adapters/cursor.md).
 
 ## Failure Handling
 

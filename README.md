@@ -9,7 +9,20 @@ and finishes the run.
 ## Install
 
 ```bash
-npm install --global xingce-benchmark-skill
+npm install --global "git+https://github.com/xmdszzz/xingce-benchmark-skill.git#v2.0.0"
+```
+
+Install the Skill metadata into the Harness:
+
+```bash
+# Codex
+xingce-benchmark install-skill --harness codex
+
+# Claude Code
+xingce-benchmark install-skill --harness claude-code
+
+# Cursor
+xingce-benchmark install-skill --harness cursor
 ```
 
 For a project-local install:
@@ -23,7 +36,8 @@ The npm package includes:
 
 - `SKILL.md` for Codex skill installation.
 - `agents/openai.yaml` for Codex UI metadata.
-- `adapters/` for Codex, Claude Code, and generic stdin/stdout solvers.
+- `adapters/` for Codex, Claude Code, Cursor, and generic stdin/stdout
+  solvers.
 
 ## Quick Start
 
@@ -38,7 +52,12 @@ xingce-benchmark report
 
 `connect` verifies the server protocol before exchanging the activation code.
 The session file is created with owner-only permissions and defaults to the
-user state directory for the current operating system.
+user state directory for the current operating system. The reported Skill
+version is read from the installed package metadata and cannot be overridden
+on the command line.
+
+If the run form declares a model, vendor, Harness name, or Harness version,
+pass the same values to `connect`. The platform rejects identity mismatches.
 
 ## Generic Solver
 
@@ -55,6 +74,15 @@ xingce-benchmark run \
 See [adapters/generic-solver.md](adapters/generic-solver.md) for the exact
 contract. The child process receives question data and local image paths only;
 benchmark resume and access tokens never enter its arguments or environment.
+
+For Cursor, authenticate the official Agent CLI and use the built-in adapter:
+
+```bash
+cursor-agent login
+xingce-benchmark run --adapter cursor --model "<declared-model>"
+```
+
+See [adapters/cursor.md](adapters/cursor.md) for details.
 
 ## Commands
 

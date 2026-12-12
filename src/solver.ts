@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { readFile, writeFile } from "node:fs/promises";
+import { access, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { BenchmarkError } from "./errors.js";
@@ -16,7 +16,8 @@ import {
 } from "./types.js";
 
 export interface SolverOptions {
-  adapter: "codex" | "generic";
+  adapter: "codex" | "cursor" | "claude" | "generic";
+  model?: string | undefined;
   solverCommand?: string | undefined;
   solverArgs?: string[] | undefined;
   solverCwd?: string | undefined;
@@ -67,15 +68,30 @@ function parseSolverResult(
   elapsedMs: number,
 ): Omit<SolverResult, "elapsed_ms"> & { elapsed_ms: number } {
   let payload: JsonRecord;
+  const trimmed = raw.trim();
   try {
-    payload = JSON.parse(raw.trim()) as JsonRecord;
+    payload = JSON.parse(trimmed) as JsonRecord;
   } catch (error) {
-    throw new BenchmarkError(
-      "client",
-      "invalid_solver_output",
-      `Solver did not return JSON: ${raw.slice(0, 500)}`,
-      { cause: error },
-    );
+    const start = trimmed.lastIndexOf("{");
+    const end = trimmed.lastIndexOf("}");
+    if (start < 0 || end <= start) {
+      throw new BenchmarkError(
+        "client",
+        "invalid_solver_output",
+        `Solver did not return JSON: ${raw.slice(0, 500)}`,
+        { cause: error },
+      );
+    }
+    try {
+      payload = JSON.parse(trimmed.slice(start, end + 1)) as JsonRecord;
+    } catch {
+      throw new BenchmarkError(
+        "client",
+        "invalid_solver_output",
+        `Solver did not return JSON: ${raw.slice(0, 500)}`,
+        { cause: error },
+      );
+    }
   }
   const answer = String(payload.answer ?? "")
     .trim()
@@ -93,6 +109,61 @@ function parseSolverResult(
     usage: parseUsage(payload.usage),
     elapsed_ms: elapsedMs,
   };
+}
+
+async function findOnPath(command: string): Promise<string | undefined> {
+  const pathEntries = (process.env.PATH ?? "").split(path.delimiter);
+  for (const entry of pathEntries) {
+    if (!entry) {
+      continue;
+    }
+    const candidate = path.join(entry, command);
+    try {
+      await access(candidate);
+      return candidate;
+    } catch {
+      // Keep searching.
+    }
+  }
+  return undefined;
+}
+
+async function cursorAgentLauncher(
+  configuredBin?: string,
+): Promise<{ command: string; argsPrefix: string[] }> {
+  let command = configuredBin;
+  if (!command || !path.isAbsolute(command)) {
+    command =
+      (await findOnPath(process.platform === "win32" ? "cursor-agent.cmd" : "cursor-agent")) ??
+      configuredBin ??
+      (process.platform === "win32" ? "cursor-agent.cmd" : "cursor-agent");
+  }
+  if (
+    process.platform === "win32" &&
+    command.toLowerCase().endsWith(".cmd")
+  ) {
+    const powershell =
+      process.env.SystemRoot
+        ? path.join(
+            process.env.SystemRoot,
+            "System32",
+            "WindowsPowerShell",
+            "v1.0",
+            "powershell.exe",
+          )
+        : "powershell.exe";
+    return {
+      command: powershell,
+      argsPrefix: [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        command.replace(/\.cmd$/i, ".ps1"),
+      ],
+    };
+  }
+  return { command, argsPrefix: [] };
 }
 
 function runChild(
@@ -232,6 +303,66 @@ async function runGenericSolver(
   return parseSolverResult(child.stdout, child.elapsedMs);
 }
 
+async function runCursorSolver(
+  item: QuestionItem,
+  images: DownloadedImage[],
+  workspace: string,
+  options: SolverOptions,
+): Promise<SolverResult> {
+  const questionPath = path.join(workspace, "benchmark-question.txt");
+  await writeFile(questionPath, promptForItem(item, images), "utf8");
+  const launcher = await cursorAgentLauncher();
+  const modelArgs = options.model ? ["--model", options.model] : [];
+  const child = await runChild(
+    launcher.command,
+    [
+      ...launcher.argsPrefix,
+      "-p",
+      "--mode",
+      "ask",
+      "--trust",
+      "--workspace",
+      workspace,
+      ...modelArgs,
+      "Read benchmark-question.txt in the current workspace and answer it exactly as instructed. Return only the requested JSON object.",
+    ],
+    {
+      cwd: workspace,
+      timeoutMs: options.timeoutMs,
+    },
+  );
+  return parseSolverResult(child.stdout, child.elapsedMs);
+}
+
+async function runClaudeSolver(
+  item: QuestionItem,
+  images: DownloadedImage[],
+  workspace: string,
+  options: SolverOptions,
+): Promise<SolverResult> {
+  const questionPath = path.join(workspace, "benchmark-question.txt");
+  await writeFile(questionPath, promptForItem(item, images), "utf8");
+  const modelArgs = options.model ? ["--model", options.model] : [];
+  const child = await runChild(
+    "claude",
+    [
+      "-p",
+      "--permission-mode",
+      "plan",
+      "--no-session-persistence",
+      "--output-format",
+      "text",
+      ...modelArgs,
+      "Read benchmark-question.txt in the current workspace and answer it exactly as instructed. Return only the requested JSON object.",
+    ],
+    {
+      cwd: workspace,
+      timeoutMs: options.timeoutMs,
+    },
+  );
+  return parseSolverResult(child.stdout, child.elapsedMs);
+}
+
 function usageFromCodexEvents(stdout: string): Usage {
   let usage = { ...ZERO_USAGE };
   for (const line of stdout.split(/\r?\n/)) {
@@ -317,7 +448,14 @@ export async function solveItem(
   workspace: string,
   options: SolverOptions,
 ): Promise<SolverResult> {
-  return options.adapter === "generic"
-    ? runGenericSolver(item, images, workspace, options)
-    : runCodexSolver(item, images, workspace, options);
+  if (options.adapter === "generic") {
+    return runGenericSolver(item, images, workspace, options);
+  }
+  if (options.adapter === "cursor") {
+    return runCursorSolver(item, images, workspace, options);
+  }
+  if (options.adapter === "claude") {
+    return runClaudeSolver(item, images, workspace, options);
+  }
+  return runCodexSolver(item, images, workspace, options);
 }

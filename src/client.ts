@@ -30,7 +30,6 @@ export interface ConnectOptions {
   vendor: string;
   harness: string;
   harnessVersion: string;
-  skillVersion?: string | undefined;
   sessionFile?: string | undefined;
 }
 
@@ -118,7 +117,7 @@ export async function connectSession(
       model_vendor: options.vendor,
       harness_name: options.harness,
       harness_version: options.harnessVersion,
-      skill_version: options.skillVersion ?? SKILL_VERSION,
+      skill_version: SKILL_VERSION,
       protocol_version: PROTOCOL_VERSION,
       execution_config: {
         transport: "mcp",

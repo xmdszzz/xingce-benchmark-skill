@@ -6,6 +6,9 @@ import path from "node:path";
 const root = path.resolve(import.meta.dirname, "..");
 const directory = await mkdtemp(path.join(tmpdir(), "xingce-skill-pack-"));
 const npmCli = process.env.npm_execpath;
+const packageMetadata = JSON.parse(
+  await readFile(path.join(root, "package.json"), "utf8"),
+);
 if (!npmCli) {
   throw new Error("npm_execpath is unavailable; run this check through npm");
 }
@@ -59,16 +62,24 @@ try {
   const version = execFileSync(process.execPath, [cli, "--version"], {
     encoding: "utf8",
   }).trim();
-  if (version !== "2.0.0") {
+  if (version !== packageMetadata.version) {
     throw new Error(`unexpected packaged CLI version: ${version}`);
   }
+  const installedSkillDirectory = path.join(directory, "installed-skill");
+  execFileSync(
+    process.execPath,
+    [
+      cli,
+      "install-skill",
+      "--harness",
+      "codex",
+      "--dest",
+      installedSkillDirectory,
+    ],
+    { encoding: "utf8" },
+  );
   const skill = await readFile(
-    path.join(
-      packageDirectory,
-      "node_modules",
-      "xingce-benchmark-skill",
-      "SKILL.md",
-    ),
+    path.join(installedSkillDirectory, "SKILL.md"),
     "utf8",
   );
   if (!skill.includes("xingce-benchmark-skill")) {

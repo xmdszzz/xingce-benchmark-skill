@@ -1,22 +1,15 @@
 # Claude Code Adapter
 
-Install the package and expose a generic solver wrapper that invokes Claude Code
-in non-interactive mode. The wrapper reads the JSON request from stdin, writes
-the prompt and image paths into a temporary directory, invokes `claude`, and
-prints the response object required by
-[generic-solver.md](generic-solver.md).
-
-Use the wrapper only with a model account and Harness declaration that match
-the run created in the web console. Do not switch models after claiming items.
-
-Example runner command:
+Install the Skill files and run with the built-in Claude adapter:
 
 ```bash
-xingce-benchmark run \
-  --adapter generic \
-  --solver-command "node" \
-  --solver-arg "./claude-code-solver.mjs"
+xingce-benchmark install-skill --harness claude-code
+xingce-benchmark run --adapter claude --model "<declared-model>"
 ```
 
-The wrapper must use its own provider authentication. It must not read the
-Xingce session file or inherit resume/access token environment variables.
+The adapter invokes `claude -p --permission-mode plan` in the item workspace.
+The model reads the benchmark question file and downloaded images there and
+returns the requested answer JSON.
+
+Use the adapter only with a model account and Harness declaration that match
+the run created in the web console. Do not switch models after claiming items.

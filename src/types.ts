@@ -1,5 +1,16 @@
+import { createRequire } from "node:module";
+
 export const PROTOCOL_VERSION = "xingce-benchmark/2" as const;
-export const SKILL_VERSION = "2.0.0" as const;
+
+const require = createRequire(import.meta.url);
+const packageMetadata = require("../package.json") as { version?: unknown };
+if (
+  typeof packageMetadata.version !== "string" ||
+  packageMetadata.version.trim() === ""
+) {
+  throw new Error("Skill package version is missing");
+}
+export const SKILL_VERSION = packageMetadata.version;
 
 export type JsonRecord = Record<string, unknown>;
 

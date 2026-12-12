@@ -9,6 +9,10 @@ import {
   callTool,
 } from "./client.js";
 import { formatError } from "./errors.js";
+import {
+  installSkill,
+  type SupportedHarness,
+} from "./install-skill.js";
 import { runSession } from "./runner.js";
 import {
   defaultSessionPath,
@@ -79,6 +83,7 @@ Commands:
   submit           Submit an answers JSON file
   finish           Finish a completed run
   report           Read the public report
+  install-skill    Install Skill metadata for a supported Harness
   auth-headers     Print the MCP Authorization header helper output
   config           Print a Codex MCP configuration block
   logout           Delete the local session file
@@ -94,10 +99,16 @@ connect options:
   --harness <name>            Declared Harness
   --harness-version <value>   Declared Harness version
 
+install-skill options:
+  --harness <codex|claude-code|cursor>  Harness receiving the Skill files
+  --dest <path>                   Override the install destination
+
 run options:
+  --model <name>              Cursor or Claude model override
   --max-items <number>        Process at most this many items
   --batch-size <number>       Claim batch size, 1-10
-  --adapter <codex|generic>   Solver adapter (default codex)
+  --adapter <codex|cursor|claude|generic>
+                              Solver adapter (default codex)
   --solver-command <path>     Generic solver executable
   --solver-arg <value>        Repeatable generic solver argument
   --solver-timeout-ms <ms>    Per-item solver timeout
@@ -130,7 +141,6 @@ async function main(): Promise<void> {
         vendor: argument(args, "vendor") ?? "openai",
         harness: argument(args, "harness") ?? "codex",
         harnessVersion: argument(args, "harness-version") ?? "0.164.0",
-        skillVersion: argument(args, "skill-version") ?? SKILL_VERSION,
         sessionFile: file,
       });
       print(sessionSummary(session, file));
@@ -147,8 +157,13 @@ async function main(): Promise<void> {
     }
     case "run": {
       const adapter = argument(args, "adapter") ?? "codex";
-      if (adapter !== "codex" && adapter !== "generic") {
-        throw new Error("--adapter must be codex or generic");
+      if (
+        adapter !== "codex" &&
+        adapter !== "cursor" &&
+        adapter !== "claude" &&
+        adapter !== "generic"
+      ) {
+        throw new Error("--adapter must be codex, cursor, claude, or generic");
       }
       const maxItems = argument(args, "max-items");
       const outcome = await runSession({
@@ -169,6 +184,7 @@ async function main(): Promise<void> {
         workRoot: argument(args, "work-root"),
         solver: {
           adapter,
+          model: argument(args, "model"),
           solverCommand: argument(args, "solver-command"),
           solverArgs: repeatedArgument(args, "solver-arg"),
           solverCwd: process.cwd(),
@@ -207,6 +223,18 @@ async function main(): Promise<void> {
     case "report": {
       await ensureSession(file);
       print(await callTool(file, "benchmark_get_report"));
+      return;
+    }
+    case "install-skill": {
+      const harness = requiredArgument(args, "harness");
+      if (harness !== "codex" && harness !== "claude-code" && harness !== "cursor") {
+        throw new Error("--harness must be codex, claude-code, or cursor");
+      }
+      const installed = await installSkill({
+        harness: harness as SupportedHarness,
+        destination: argument(args, "dest"),
+      });
+      print({ ok: true, ...installed });
       return;
     }
     case "auth-headers": {
