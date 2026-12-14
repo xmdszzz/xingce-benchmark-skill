@@ -25,10 +25,10 @@ xingce-benchmark install-skill --harness codex
    xingce-benchmark connect \
      --activation-code "<code>" \
      --mcp-url "http://127.0.0.1:8000/mcp" \
-     --model "<declared-model>" \
-     --vendor "<declared-vendor>" \
-     --harness "<declared-harness>" \
-     --harness-version "<declared-version>"
+     --model "<actual-model>" \
+     --vendor "<actual-vendor>" \
+     --harness "<actual-harness>" \
+     --harness-version "<actual-version>"
    ```
 
    These flags describe the actual Harness environment. Do not copy the
@@ -63,7 +63,7 @@ working directory. For another local model or Harness, use the generic solver
 contract in [adapters/generic-solver.md](adapters/generic-solver.md). Claude
 Code integration is documented in [adapters/claude-code.md](adapters/claude-code.md).
 Cursor uses `cursor-agent login` and
-`xingce-benchmark run --adapter cursor --model "<declared-model>"`; see
+`xingce-benchmark run --adapter cursor --model "<actual-model>"`; see
 [adapters/cursor.md](adapters/cursor.md).
 
 ## Failure Handling
@@ -72,8 +72,6 @@ Cursor uses `cursor-agent login` and
 - `session_expired`: reconnect with a newly generated activation code.
 - `lease_expired`: run `status`; if the server still accepts the session, the
   CLI renews it, otherwise ask the user for a new activation code.
-- `identity_mismatch`: the activation code belongs to a different declared
-  model, vendor, or Harness. Do not change the run; recreate it in the UI.
 - `validation_error`: fix the answer format and resubmit only the rejected
   item.
 - `network_error` or `server_error`: retry the same command. The runner reuses

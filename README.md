@@ -81,7 +81,7 @@ For Cursor, authenticate the official Agent CLI and use the built-in adapter:
 
 ```bash
 cursor-agent login
-xingce-benchmark run --adapter cursor --model "<declared-model>"
+xingce-benchmark run --adapter cursor --model "<actual-model>"
 ```
 
 See [adapters/cursor.md](adapters/cursor.md) for details.
