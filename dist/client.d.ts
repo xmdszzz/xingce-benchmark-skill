@@ -6,6 +6,7 @@ export interface ConnectOptions {
     vendor: string;
     harness: string;
     harnessVersion: string;
+    solverModel?: string | undefined;
     sessionFile?: string | undefined;
 }
 export declare function connectSession(options: ConnectOptions): Promise<SessionRecord>;

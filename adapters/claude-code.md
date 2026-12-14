@@ -4,7 +4,15 @@ Install the Skill files and run with the built-in Claude adapter:
 
 ```bash
 xingce-benchmark install-skill --harness claude-code
-xingce-benchmark run --adapter claude --model "<declared-model>"
+```
+
+Claude Code appears in the connect picker only when `claude --help` shows a
+`models` command and that command prints a catalog. A display name chosen
+there is the declared model, and the id is the solver model. `run` then uses
+the claude adapter.
+
+```bash
+xingce-benchmark run --solver-timeout-ms 900000
 ```
 
 The adapter invokes `claude -p --permission-mode plan` in the item workspace.

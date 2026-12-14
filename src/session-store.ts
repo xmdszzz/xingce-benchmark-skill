@@ -70,5 +70,10 @@ export function sessionSummary(
     access_expires_at: session.access_expires_at,
     lease_expires_at: session.lease_expires_at,
     session_file: filePath,
+    ...(session.harness ? { harness: session.harness } : {}),
+    ...(session.declared_model
+      ? { declared_model: session.declared_model }
+      : {}),
+    ...(session.solver_model ? { solver_model: session.solver_model } : {}),
   };
 }

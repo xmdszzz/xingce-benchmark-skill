@@ -1,6 +1,6 @@
 {
   "name": "xingce-benchmark-skill",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "description": "Portable harness skill and resumable CLI for Xingce Benchmark 2.0",
   "repository": {
     "type": "git",

@@ -75,6 +75,9 @@ export async function connectSession(options) {
         heartbeat_interval_seconds: Number(resumed.heartbeat_interval_seconds ?? 30),
         max_claim_batch_size: Number(bootstrap.max_claim_batch_size ?? 10),
         created_at: new Date().toISOString(),
+        harness: options.harness,
+        declared_model: options.model,
+        ...(options.solverModel ? { solver_model: options.solverModel } : {}),
     }, resumed);
     await saveSession(session, options.sessionFile);
     return session;

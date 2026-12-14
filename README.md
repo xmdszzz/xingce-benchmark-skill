@@ -9,7 +9,7 @@ and finishes the run.
 ## Install
 
 ```bash
-npm install --global "https://github.com/xmdszzz/xingce-benchmark-skill/releases/download/v2.0.1/xingce-benchmark-skill-2.0.1.tgz"
+npm install --global "https://github.com/xmdszzz/xingce-benchmark-skill/releases/download/v2.0.2/xingce-benchmark-skill-2.0.2.tgz"
 ```
 
 Install the Skill metadata into the Harness:
@@ -57,7 +57,9 @@ version is read from the installed package metadata and cannot be overridden
 on the command line.
 
 If the run form declares a model, vendor, Harness name, or Harness version,
-pass the same values to `connect`. The platform rejects identity mismatches.
+use the actual Harness environment values for `connect`. The report-reference
+fields entered in the web form are metadata only and must not change the
+answering adapter or model configuration.
 
 ## Generic Solver
 

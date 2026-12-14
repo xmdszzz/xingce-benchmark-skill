@@ -3,6 +3,7 @@ import { access, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { BenchmarkError } from "./errors.js";
 import { promptForItem } from "./prompt.js";
+import { parseCursorModelCatalog, } from "./run-guards.js";
 import { PROTOCOL_VERSION, ZERO_USAGE, } from "./types.js";
 const BLOCKED_CHILD_ENV = /^(?:XINGCE_BENCHMARK_(?:SESSION_FILE|ACCESS_TOKEN|RESUME_KEY)|MCP_(?:ACCESS_TOKEN|RESUME_KEY|INTERNAL_SECRET)|BENCHMARK_(?:ACCESS_TOKEN|RESUME_KEY))$/i;
 export function sanitizedChildEnvironment(environment = process.env) {
@@ -58,6 +59,90 @@ function parseSolverResult(raw, elapsedMs) {
         elapsed_ms: elapsedMs,
     };
 }
+function nonnegativeNumber(value) {
+    const number = Number(value ?? 0);
+    return Number.isFinite(number) ? Math.max(0, Math.trunc(number)) : 0;
+}
+function cursorUsage(raw) {
+    if (!raw || typeof raw !== "object") {
+        return { ...ZERO_USAGE };
+    }
+    const value = raw;
+    const cachedTokens = nonnegativeNumber(value.cache_read_tokens ?? value.cacheReadTokens);
+    const reasoningTokens = nonnegativeNumber(value.reasoning_tokens ?? value.reasoningTokens);
+    const inputTokens = Math.max(nonnegativeNumber(value.input_tokens ?? value.inputTokens), cachedTokens);
+    const outputTokens = Math.max(nonnegativeNumber(value.output_tokens ?? value.outputTokens), reasoningTokens);
+    if (inputTokens === 0 && outputTokens === 0) {
+        return { ...ZERO_USAGE };
+    }
+    return {
+        source: "provider_usage",
+        input_tokens: inputTokens,
+        output_tokens: outputTokens,
+        cached_tokens: cachedTokens,
+        reasoning_tokens: reasoningTokens,
+        total_tokens: inputTokens + outputTokens,
+    };
+}
+export function parseCursorCliResult(raw, elapsedMs) {
+    return parseStructuredCliResult(raw, elapsedMs, cursorUsage);
+}
+function claudeUsage(raw) {
+    if (!raw || typeof raw !== "object") {
+        return { ...ZERO_USAGE };
+    }
+    const value = raw;
+    const cachedTokens = nonnegativeNumber(value.cache_read_input_tokens ?? value.cache_read_tokens);
+    const cacheWriteTokens = nonnegativeNumber(value.cache_creation_input_tokens ?? value.cache_write_tokens);
+    const reasoningTokens = nonnegativeNumber(value.reasoning_tokens ?? value.reasoningTokens);
+    const inputTokens = nonnegativeNumber(value.input_tokens ?? value.inputTokens) +
+        cachedTokens +
+        cacheWriteTokens;
+    const outputTokens = Math.max(nonnegativeNumber(value.output_tokens ?? value.outputTokens), reasoningTokens);
+    if (inputTokens === 0 && outputTokens === 0) {
+        return { ...ZERO_USAGE };
+    }
+    return {
+        source: "provider_usage",
+        input_tokens: inputTokens,
+        output_tokens: outputTokens,
+        cached_tokens: cachedTokens,
+        reasoning_tokens: reasoningTokens,
+        total_tokens: inputTokens + outputTokens,
+    };
+}
+export function parseClaudeCliResult(raw, elapsedMs) {
+    return parseStructuredCliResult(raw, elapsedMs, claudeUsage);
+}
+function parseStructuredCliResult(raw, elapsedMs, usageFromEvent) {
+    let answerText = raw.trim();
+    let usage = { ...ZERO_USAGE };
+    for (const line of raw.split(/\r?\n/)) {
+        if (!line.trim()) {
+            continue;
+        }
+        let event;
+        try {
+            event = JSON.parse(line);
+        }
+        catch {
+            continue;
+        }
+        if (event.type !== "result") {
+            continue;
+        }
+        if (event.is_error === true || event.subtype === "error") {
+            throw new BenchmarkError("client", "solver_failed", String(event.result ?? event.error ?? "Cursor Agent returned an error"));
+        }
+        answerText = String(event.result ?? "").trim();
+        usage = usageFromEvent(event.usage);
+        break;
+    }
+    return {
+        ...parseSolverResult(answerText, elapsedMs),
+        usage,
+    };
+}
 async function findOnPath(command) {
     const pathEntries = (process.env.PATH ?? "").split(path.delimiter);
     for (const entry of pathEntries) {
@@ -101,6 +186,18 @@ async function cursorAgentLauncher(configuredBin) {
     }
     return { command, argsPrefix: [] };
 }
+export function killSolverProcess(child) {
+    const pid = child.pid;
+    if (process.platform === "win32" && pid) {
+        const killer = spawn("taskkill", ["/PID", String(pid), "/T", "/F"], {
+            windowsHide: true,
+            stdio: "ignore",
+        });
+        killer.unref();
+        return;
+    }
+    child.kill("SIGKILL");
+}
 function runChild(command, args, options) {
     return new Promise((resolve, reject) => {
         const startedAt = Date.now();
@@ -122,7 +219,7 @@ function runChild(command, args, options) {
             operation();
         };
         const timer = setTimeout(() => {
-            child.kill("SIGKILL");
+            killSolverProcess(child);
             finish(() => reject(new BenchmarkError("client", "solver_timeout", `Solver exceeded ${options.timeoutMs} ms`)));
         }, options.timeoutMs);
         child.stdout.setEncoding("utf8");
@@ -130,7 +227,7 @@ function runChild(command, args, options) {
         child.stdout.on("data", (chunk) => {
             stdout += chunk;
             if (stdout.length > 2_000_000) {
-                child.kill("SIGKILL");
+                killSolverProcess(child);
                 finish(() => reject(new BenchmarkError("client", "solver_output_too_large", "Solver stdout exceeded 2 MB")));
             }
         });
@@ -195,15 +292,22 @@ async function runCursorSolver(item, images, workspace, options) {
         "--mode",
         "ask",
         "--trust",
+        "--output-format",
+        "json",
         "--workspace",
         workspace,
         ...modelArgs,
-        "Read benchmark-question.txt in the current workspace and answer it exactly as instructed. Return only the requested JSON object.",
+        "Read benchmark-question.txt and the local image files it names. Answer from that text and those images only. Do not run shell commands. Return only the requested JSON object.",
     ], {
         cwd: workspace,
         timeoutMs: options.timeoutMs,
     });
-    return parseSolverResult(child.stdout, child.elapsedMs);
+    return parseCursorCliResult(child.stdout, child.elapsedMs);
+}
+export async function listCursorModelCatalog() {
+    const launcher = await cursorAgentLauncher();
+    const child = await runChild(launcher.command, [...launcher.argsPrefix, "models"], { timeoutMs: 30_000 });
+    return parseCursorModelCatalog(child.stdout);
 }
 async function runClaudeSolver(item, images, workspace, options) {
     const questionPath = path.join(workspace, "benchmark-question.txt");
@@ -215,14 +319,14 @@ async function runClaudeSolver(item, images, workspace, options) {
         "plan",
         "--no-session-persistence",
         "--output-format",
-        "text",
+        "json",
         ...modelArgs,
         "Read benchmark-question.txt in the current workspace and answer it exactly as instructed. Return only the requested JSON object.",
     ], {
         cwd: workspace,
         timeoutMs: options.timeoutMs,
     });
-    return parseSolverResult(child.stdout, child.elapsedMs);
+    return parseClaudeCliResult(child.stdout, child.elapsedMs);
 }
 function usageFromCodexEvents(stdout) {
     let usage = { ...ZERO_USAGE };

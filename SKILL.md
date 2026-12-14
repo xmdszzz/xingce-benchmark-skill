@@ -31,6 +31,9 @@ xingce-benchmark install-skill --harness codex
      --harness-version "<declared-version>"
    ```
 
+   These flags describe the actual Harness environment. Do not copy the
+   report-reference model or Harness fields from the web form.
+
 3. Start the resumable runner:
 
    ```bash

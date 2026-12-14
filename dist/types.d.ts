@@ -24,6 +24,9 @@ export interface SessionRecord {
     max_claim_batch_size: number;
     status: string;
     created_at: string;
+    harness?: string;
+    declared_model?: string;
+    solver_model?: string;
 }
 export interface SessionSummary {
     run_id: string;
@@ -33,6 +36,9 @@ export interface SessionSummary {
     access_expires_at: string;
     lease_expires_at: string;
     session_file: string;
+    harness?: string;
+    declared_model?: string;
+    solver_model?: string;
 }
 export interface PendingItem {
     run_item_id: string;

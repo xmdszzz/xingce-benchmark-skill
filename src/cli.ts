@@ -9,11 +9,19 @@ import {
   callTool,
 } from "./client.js";
 import { formatError } from "./errors.js";
+import { availableHarnesses, loadHarnessModels } from "./harness-catalog.js";
 import {
   installSkill,
   type SupportedHarness,
 } from "./install-skill.js";
+import { serveModelPicker } from "./model-picker.js";
 import { runSession } from "./runner.js";
+import {
+  resolveRunAdapter,
+  unknownCursorModelMessage,
+  unknownModelMessage,
+  wantsHelp,
+} from "./run-guards.js";
 import {
   defaultSessionPath,
   deleteSession,
@@ -94,7 +102,8 @@ Common options:
 connect options:
   --activation-code <code>   One-time code from the web console (required)
   --mcp-url <url>             MCP endpoint (default http://127.0.0.1:8000/mcp)
-  --model <name>              Declared run model
+  --model <name>              Declared model display name
+  --solver-model <id>         Solver model id from the harness catalog
   --vendor <name>             Declared model vendor
   --harness <name>            Declared Harness
   --harness-version <value>   Declared Harness version
@@ -104,11 +113,11 @@ install-skill options:
   --dest <path>                   Override the install destination
 
 run options:
-  --model <name>              Cursor or Claude model override
+  --model <name>              Cursor model id, or Claude model override
   --max-items <number>        Process at most this many items
   --batch-size <number>       Claim batch size, 1-10
   --adapter <codex|cursor|claude|generic>
-                              Solver adapter (default codex)
+                              Solver adapter (default codex; required for a cursor session)
   --solver-command <path>     Generic solver executable
   --solver-arg <value>        Repeatable generic solver argument
   --solver-timeout-ms <ms>    Per-item solver timeout
@@ -122,11 +131,11 @@ submit options:
 
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
-  const command = args[0];
-  if (!command || command === "--help" || command === "-h" || command === "help") {
+  if (wantsHelp(args)) {
     help();
     return;
   }
+  const command = args[0];
   if (command === "--version" || command === "-v" || command === "version") {
     process.stdout.write(`${SKILL_VERSION}\n`);
     return;
@@ -134,13 +143,24 @@ async function main(): Promise<void> {
   const file = sessionFile(args);
   switch (command) {
     case "connect": {
+      const activationCode = requiredArgument(args, "activation-code");
+      let harness = argument(args, "harness");
+      let declaredModel = argument(args, "model");
+      let solverModel = argument(args, "solver-model");
+      if (!harness || !declaredModel) {
+        const selection = await serveModelPicker(await availableHarnesses());
+        harness = selection.harness;
+        declaredModel = selection.declaredModel;
+        solverModel = selection.solverModel;
+      }
       const session = await connectSession({
-        activationCode: requiredArgument(args, "activation-code"),
+        activationCode,
         mcpUrl: argument(args, "mcp-url"),
-        model: argument(args, "model") ?? "codex-current-thread",
+        model: declaredModel ?? "codex-current-thread",
         vendor: argument(args, "vendor") ?? "openai",
-        harness: argument(args, "harness") ?? "codex",
+        harness: harness ?? "codex",
         harnessVersion: argument(args, "harness-version") ?? "0.164.0",
+        solverModel,
         sessionFile: file,
       });
       print(sessionSummary(session, file));
@@ -156,14 +176,36 @@ async function main(): Promise<void> {
       return;
     }
     case "run": {
-      const adapter = argument(args, "adapter") ?? "codex";
-      if (
-        adapter !== "codex" &&
-        adapter !== "cursor" &&
-        adapter !== "claude" &&
-        adapter !== "generic"
-      ) {
-        throw new Error("--adapter must be codex, cursor, claude, or generic");
+      const session = await loadSession(file);
+      const adapter = resolveRunAdapter(
+        argument(args, "adapter"),
+        session.harness,
+      );
+      const model = argument(args, "model") ?? session.solver_model;
+      if (adapter !== "generic") {
+        if (!model) {
+          throw new Error("Choose a model before run.");
+        }
+        const catalogHarness =
+          session.harness ??
+          (adapter === "cursor"
+            ? "cursor"
+            : adapter === "claude"
+              ? "claude-code"
+              : "codex");
+        const models = await loadHarnessModels(catalogHarness);
+        if (!models) {
+          throw new Error(
+            `Harness ${catalogHarness} has no local model list.`,
+          );
+        }
+        const rejection =
+          catalogHarness === "cursor"
+            ? unknownCursorModelMessage(model, models)
+            : unknownModelMessage(model, models);
+        if (rejection) {
+          throw new Error(rejection);
+        }
       }
       const maxItems = argument(args, "max-items");
       const outcome = await runSession({
@@ -184,7 +226,7 @@ async function main(): Promise<void> {
         workRoot: argument(args, "work-root"),
         solver: {
           adapter,
-          model: argument(args, "model"),
+          model,
           solverCommand: argument(args, "solver-command"),
           solverArgs: repeatedArgument(args, "solver-arg"),
           solverCwd: process.cwd(),

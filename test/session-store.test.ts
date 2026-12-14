@@ -42,9 +42,21 @@ describe("session storage", () => {
     const raw = await readFile(file, "utf8");
     expect(raw).toContain("resume-secret");
     expect((await loadSession(file)).run_number).toBe("RUN-1");
-    const summary = JSON.stringify(sessionSummary(session(), file));
+    const summary = JSON.stringify(
+      sessionSummary(
+        session({
+          harness: "cursor",
+          declared_model: "Grok 4.7 Fast",
+          solver_model: "grok-4.7-high-fast",
+        }),
+        file,
+      ),
+    );
     expect(summary).not.toContain("resume-secret");
     expect(summary).not.toContain("access-secret");
+    expect(summary).toContain("cursor");
+    expect(summary).toContain("Grok 4.7 Fast");
+    expect(summary).toContain("grok-4.7-high-fast");
   });
 
   it("resumes an expired access token from the stored resume key", async () => {
@@ -54,6 +66,9 @@ describe("session storage", () => {
       session({
         access_token: "expired",
         access_expires_at: new Date(Date.now() - 1_000).toISOString(),
+        harness: "cursor",
+        declared_model: "Grok 4.7 Fast",
+        solver_model: "grok-4.7-high-fast",
       }),
       file,
     );
@@ -76,6 +91,13 @@ describe("session storage", () => {
 
     const resumed = await ensureSession(file, 30_000);
     expect(resumed.access_token).toBe("fresh-access");
-    expect((await loadSession(file)).access_token).toBe("fresh-access");
+    expect(resumed.harness).toBe("cursor");
+    expect(resumed.declared_model).toBe("Grok 4.7 Fast");
+    expect(resumed.solver_model).toBe("grok-4.7-high-fast");
+    const stored = await loadSession(file);
+    expect(stored.access_token).toBe("fresh-access");
+    expect(stored.harness).toBe("cursor");
+    expect(stored.declared_model).toBe("Grok 4.7 Fast");
+    expect(stored.solver_model).toBe("grok-4.7-high-fast");
   });
 });

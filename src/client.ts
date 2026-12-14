@@ -30,6 +30,7 @@ export interface ConnectOptions {
   vendor: string;
   harness: string;
   harnessVersion: string;
+  solverModel?: string | undefined;
   sessionFile?: string | undefined;
 }
 
@@ -90,7 +91,8 @@ function sessionFromResume(
     | "heartbeat_interval_seconds"
     | "max_claim_batch_size"
     | "created_at"
-  >,
+  > &
+    Partial<Pick<SessionRecord, "harness" | "declared_model" | "solver_model">>,
   resumed: JsonRecord,
 ): SessionRecord {
   return {
@@ -149,6 +151,9 @@ export async function connectSession(
       ),
       max_claim_batch_size: Number(bootstrap.max_claim_batch_size ?? 10),
       created_at: new Date().toISOString(),
+      harness: options.harness,
+      declared_model: options.model,
+      ...(options.solverModel ? { solver_model: options.solverModel } : {}),
     },
     resumed,
   );
